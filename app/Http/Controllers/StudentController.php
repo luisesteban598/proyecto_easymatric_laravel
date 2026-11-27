@@ -40,6 +40,7 @@ class StudentController extends Controller
 
         $student = Student::query()
             ->select(['id', 'user_system_id'])
+            ->where('user_system_id', $request->user()->getAuthIdentifier())
             ->whereHas('userSystem', function ($userQuery) use ($document, $documentType) {
                 $userQuery->where('document', $document);
 
