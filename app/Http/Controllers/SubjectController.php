@@ -17,6 +17,7 @@ class SubjectController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeAdminOrRector($request);
         $subjects=Subject::create($request->all());
         return response()->json($subjects);
     }
@@ -29,12 +30,14 @@ class SubjectController extends Controller
 
     public function update(Request $request, Subject $subject)
     {
+        $this->authorizeAdminOrRector($request);
         $subject->update($request->all());
         return response()->json($subject);
     }
 
-    public function destroy(Subject $subject)
+    public function destroy(Request $request, Subject $subject)
     {
+        $this->authorizeAdminOrRector($request);
         $subject->delete();
         return response()->json($subject);
     }

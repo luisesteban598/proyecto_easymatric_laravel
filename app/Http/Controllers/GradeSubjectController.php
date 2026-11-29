@@ -18,6 +18,7 @@ class GradeSubjectController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeAdminOrRector($request);
         $gradeSubjects = Grade_Subject::create($request->all());
         return response()->json($gradeSubjects);
     }
@@ -31,12 +32,14 @@ class GradeSubjectController extends Controller
 
     public function update(Request $request, Grade_Subject $gradeSubjects)
     {
+        $this->authorizeAdminOrRector($request);
         $gradeSubjects->update($request->all());
         return response()->json($gradeSubjects);
     }
 
-    public function destroy(Grade_Subject $gradeSubjects)
+    public function destroy(Request $request, Grade_Subject $gradeSubjects)
     {
+        $this->authorizeAdminOrRector($request);
         $gradeSubjects->delete();
         return response()->json($gradeSubjects);
     }

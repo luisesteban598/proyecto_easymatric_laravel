@@ -11,6 +11,11 @@ class Enrollment_Document extends Model
 
     protected $table = 'enrollment__documents';
 
+    public function enrollment()
+    {
+        return $this->belongsTo(Enrollment::class, 'enrollment_id');
+    }
+
     protected $fillable = [
         'status',
         'enrollment_id',

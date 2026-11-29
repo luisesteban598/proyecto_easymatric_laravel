@@ -51,4 +51,8 @@ class UserSystem extends Authenticatable
         'institution_id',
         'rol_id',
     ];
+
+    protected $hidden = [
+        'password',
+    ];
 }

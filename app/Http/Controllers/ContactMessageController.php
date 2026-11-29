@@ -8,8 +8,9 @@ use Illuminate\Http\Request;
 
 class ContactMessageController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $this->authorizeAdminOrRector($request);
         $contactMessages = Contact_Message::all();
         return response()->json($contactMessages);
     }
@@ -20,8 +21,9 @@ class ContactMessageController extends Controller
         return response()->json($contactMessages);
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
+        $this->authorizeAdminOrRector($request);
         $contactMessages = Contact_Message::find($id);
         return response()->json($contactMessages);
     }
@@ -29,12 +31,14 @@ class ContactMessageController extends Controller
 
     public function update(Request $request, Contact_Message $contactMessages)
     {
+        $this->authorizeAdminOrRector($request);
         $contactMessages->update($request->all());
         return response()->json($contactMessages);
     }
 
-    public function destroy(Contact_Message $contactMessages)
+    public function destroy(Request $request, Contact_Message $contactMessages)
     {
+        $this->authorizeAdminOrRector($request);
         $contactMessages->delete();
         return response()->json($contactMessages);
     }

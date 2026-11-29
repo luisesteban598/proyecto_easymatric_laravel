@@ -15,12 +15,17 @@ class ModuleEnrollmentController extends Controller
     {
         $query = Module_Enrollment::query();
         $user = $request->user();
-        $role = Str::slug($user->rol?->slug ?? $user->rol?->name_role ?? '');
 
-        if (in_array($role, ['teacher', 'docente', 'profesor', 'profesora'], true)) {
+        if ($this->isTeacher($user)) {
             $teacherId = $this->teacherId($user);
             abort_unless($teacherId, 403, 'La cuenta no tiene un perfil docente asociado.');
             $query->whereHas('module', fn ($moduleQuery) => $moduleQuery->where('teacher_id', $teacherId));
+        } elseif ($this->isStudent($user)) {
+            $studentId = $this->studentId($user);
+            abort_unless($studentId, 403, 'La cuenta no tiene un perfil de estudiante asociado.');
+            $query->where('student_id', $studentId);
+        } else {
+            abort_unless($this->isAdmin($user), 403);
         }
 
         $moduleEnrollments = $query->get();
@@ -31,8 +36,38 @@ class ModuleEnrollmentController extends Controller
 
     public function store(Request $request)
     {
-        abort_if($this->isTeacher($request->user()), 403, 'Los docentes no pueden crear inscripciones de estudiantes.');
-        $moduleEnrollments = Module_Enrollment::create($request->all());
+        $user = $request->user();
+        $isAdmin = $this->isAdmin($user);
+        $isStudent = $this->isStudent($user);
+        abort_unless($isAdmin || $isStudent, 403);
+
+        $studentId = $isStudent ? $this->studentId($user) : null;
+        if ($isStudent) {
+            abort_unless($studentId, 403, 'La cuenta no tiene un perfil de estudiante asociado.');
+        }
+
+        $rules = [
+            'module_id' => ['required', 'integer', 'exists:modules,id'],
+            'student_id' => $isAdmin
+                ? ['required', 'integer', 'exists:students,id']
+                : ['sometimes', 'integer'],
+        ];
+        if ($isAdmin) {
+            $rules['status'] = ['required', 'string', 'max:255'];
+        }
+
+        $data = $request->validate($rules);
+        if ($isStudent) {
+            abort_unless(
+                !array_key_exists('student_id', $data) || (int) $data['student_id'] === $studentId,
+                403,
+                'No puedes crear una inscripción para otro estudiante.',
+            );
+            $data['student_id'] = $studentId;
+            $data['status'] = 'inscrito';
+        }
+
+        $moduleEnrollments = Module_Enrollment::create($data);
         return response()->json($moduleEnrollments);
     }
 
@@ -61,8 +96,25 @@ class ModuleEnrollmentController extends Controller
 
     private function isTeacher(?UserSystem $user): bool
     {
-        $role = Str::slug($user?->rol?->slug ?? $user?->rol?->name_role ?? '');
+        $role = $this->roleSlug($user);
         return in_array($role, ['teacher', 'docente', 'profesor', 'profesora'], true);
+    }
+
+    private function isStudent(?UserSystem $user): bool
+    {
+        $role = $this->roleSlug($user);
+        return in_array($role, ['student', 'students', 'estudiante', 'estudiantes', 'alumno', 'alumnos', 'aspirante'], true);
+    }
+
+    private function isAdmin(?UserSystem $user): bool
+    {
+        $role = $this->roleSlug($user);
+        return in_array($role, ['admin', 'administrador', 'administrator'], true);
+    }
+
+    private function roleSlug(?UserSystem $user): string
+    {
+        return Str::slug($user?->rol?->slug ?? $user?->rol?->name_role ?? '');
     }
 
     private function authorizeEnrollmentAccess(?UserSystem $user, Module_Enrollment $enrollment): void
@@ -76,8 +128,7 @@ class ModuleEnrollmentController extends Controller
             return;
         }
 
-        $role = Str::slug($user?->rol?->slug ?? $user?->rol?->name_role ?? '');
-        abort_unless(in_array($role, ['admin', 'administrador', 'administrator'], true), 403);
+        abort_unless($this->isAdmin($user), 403);
     }
 
     private function teacherId(?UserSystem $user): ?int
@@ -88,5 +139,15 @@ class ModuleEnrollmentController extends Controller
 
         $teacherId = $user->teacher()->value('id');
         return $teacherId ? (int) $teacherId : null;
+    }
+
+    private function studentId(?UserSystem $user): ?int
+    {
+        if (!$user) {
+            return null;
+        }
+
+        $studentId = $user->student()->value('id');
+        return $studentId ? (int) $studentId : null;
     }
 }

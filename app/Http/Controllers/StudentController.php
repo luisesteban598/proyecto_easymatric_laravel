@@ -3,26 +3,53 @@
 namespace App\Http\Controllers;
 
 use App\Models\Student;
+use App\Models\UserSystem;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class StudentController extends Controller
 {
-    //
-    public function index()
+    public function index(Request $request)
     {
-        $students = Student::with(['userSystem', 'guardian', 'institution'])->get();
-        return response()->json($students);
+        $query = Student::with(['userSystem', 'guardian', 'institution']);
+
+        if ($this->isApiStudentRoute($request)) {
+            $user = $request->user();
+            if (!$this->isAdmin($user)) {
+                if ($this->isRector($user)) {
+                    abort_unless($user->institution_id, 403, 'La cuenta no tiene una institución asignada.');
+                    $query->where('institution_id', $user->institution_id);
+                } elseif ($this->isStudent($user)) {
+                    $query->where('user_system_id', $user->getAuthIdentifier());
+                } else {
+                    abort(403);
+                }
+            }
+        }
+
+        return response()->json($query->get());
     }
 
     public function store(Request $request)
     {
-        $students = Student::create($request->all());
+        $this->authorizeApiStudentManagement($request);
+        $this->preventRectorInstitutionChange($request);
+
+        $data = $request->all();
+        if ($this->isApiStudentRoute($request) && $this->isRector($request->user())) {
+            $data['institution_id'] = $request->user()->institution_id;
+            $this->ensureRectorOwnsUserSystem($request, $data['user_system_id'] ?? null);
+        }
+
+        $students = Student::create($data);
         return response()->json($students);
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
-        $student = Student::find($id);
+        $student = Student::with(['userSystem', 'guardian', 'institution'])->findOrFail($id);
+        $this->authorizeApiStudentRead($request, $student);
+
         return response()->json($student);
     }
 
@@ -63,13 +90,122 @@ class StudentController extends Controller
 
     public function update(Request $request, Student $student)
     {
+        $this->authorizeApiStudentManagement($request, $student);
+        $this->preventRectorInstitutionChange($request, $student);
+        if ($this->isApiStudentRoute($request) && $this->isRector($request->user())) {
+            if ($request->exists('user_system_id')) {
+                abort_unless((int) $request->input('user_system_id') === (int) $student->user_system_id, 403);
+            }
+        }
+
         $student->update($request->all());
         return response()->json($student);
     }
 
-    public function destroy(Student $student)
+    public function destroy(Request $request, Student $student)
     {
+        $this->authorizeApiStudentManagement($request, $student);
         $student->delete();
         return response()->json($student);
+    }
+
+    private function authorizeApiStudentRead(Request $request, Student $student): void
+    {
+        if (!$this->isApiStudentRoute($request)) {
+            return;
+        }
+
+        $user = $request->user();
+        if ($this->isAdmin($user)) {
+            return;
+        }
+
+        if ($this->isRector($user)) {
+            abort_unless($user->institution_id, 403, 'La cuenta no tiene una institución asignada.');
+            abort_unless((int) $student->institution_id === (int) $user->institution_id, 404);
+            return;
+        }
+
+        if ($this->isStudent($user)) {
+            abort_unless((int) $student->user_system_id === (int) $user->getAuthIdentifier(), 404);
+            return;
+        }
+
+        abort(403);
+    }
+
+    private function authorizeApiStudentManagement(Request $request, ?Student $student = null): void
+    {
+        if (!$this->isApiStudentRoute($request)) {
+            return;
+        }
+
+        $user = $request->user();
+        if ($this->isAdmin($user)) {
+            return;
+        }
+
+        abort_unless($this->isRector($user), 403);
+        abort_unless($user->institution_id, 403, 'La cuenta no tiene una institución asignada.');
+        if ($student) {
+            abort_unless((int) $student->institution_id === (int) $user->institution_id, 404);
+        }
+    }
+
+    private function preventRectorInstitutionChange(Request $request, ?Student $student = null): void
+    {
+        if (!$this->isApiStudentRoute($request) || !$this->isRector($request->user())) {
+            return;
+        }
+
+        $institutionId = $request->user()->institution_id;
+        if ($request->exists('institution_id')) {
+            abort_unless((int) $request->input('institution_id') === (int) $institutionId, 403);
+        }
+
+        if ($student) {
+            abort_unless((int) $student->institution_id === (int) $institutionId, 404);
+        }
+    }
+
+    private function ensureRectorOwnsUserSystem(Request $request, mixed $userSystemId): void
+    {
+        if (!$this->isApiStudentRoute($request) || !$this->isRector($request->user()) || $userSystemId === null) {
+            return;
+        }
+
+        $isInInstitution = UserSystem::query()
+            ->whereKey($userSystemId)
+            ->where('institution_id', $request->user()->institution_id)
+            ->exists();
+        abort_unless($isInInstitution, 403);
+    }
+
+    private function isApiStudentRoute(Request $request): bool
+    {
+        return str_starts_with((string) $request->route()?->getName(), 'api.v1.student');
+    }
+
+    private function isAdmin(mixed $user): bool
+    {
+        return $user instanceof UserSystem
+            && in_array($this->roleSlug($user), ['admin', 'administrador', 'administrator'], true);
+    }
+
+    private function isRector(mixed $user): bool
+    {
+        return $user instanceof UserSystem
+            && in_array($this->roleSlug($user), ['rector', 'directivo'], true);
+    }
+
+    private function isStudent(mixed $user): bool
+    {
+        return $user instanceof UserSystem
+            && in_array($this->roleSlug($user), ['student', 'students', 'estudiante', 'estudiantes', 'alumno', 'alumnos'], true);
+    }
+
+    private function roleSlug(UserSystem $user): string
+    {
+        return Str::slug($user->rol?->slug ?? $user->rol?->name_role ?? '');
     }
 }

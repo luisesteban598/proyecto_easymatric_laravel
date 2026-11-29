@@ -19,6 +19,7 @@ class ClassGroupsController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeAdminOrRector($request);
         $classGroups = Class_Groups::create($request->all());
         return response()->json($classGroups);
     }
@@ -32,12 +33,14 @@ class ClassGroupsController extends Controller
 
     public function update(Request $request, Class_Groups $classGroup)
     {
+        $this->authorizeAdminOrRector($request);
         $classGroup->update($request->all());
         return response()->json($classGroup);
     }
 
-    public function destroy(Class_Groups $classGroup)
+    public function destroy(Request $request, Class_Groups $classGroup)
     {
+        $this->authorizeAdminOrRector($request);
         $classGroup->delete();
         return response()->json($classGroup);
     }

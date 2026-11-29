@@ -15,6 +15,7 @@ class AcademicPeriodController extends Controller
     }
     
     public function store(Request $request){
+        $this->authorizeAdminOrRector($request);
         $academicPeriods = Academic_Period::create($request->all());
         return response()->json($academicPeriods);
     }
@@ -26,12 +27,14 @@ class AcademicPeriodController extends Controller
 
     public function update(Request $request, Academic_Period $academicPeriod)
     {
+        $this->authorizeAdminOrRector($request);
         $academicPeriod->update($request->all());
         return response()->json($academicPeriod);
     }
 
-    public function destroy(Academic_Period $academicPeriod)
+    public function destroy(Request $request, Academic_Period $academicPeriod)
     {
+        $this->authorizeAdminOrRector($request);
         $academicPeriod->delete();
         return response()->json($academicPeriod);
     }

@@ -13,6 +13,7 @@ class RolController extends Controller
     }
 
     public function store(Request $request){
+        $this->authorizeAdmin($request);
         $rols = Rol::create($request->all());
         return response()->json($rols);
     }
@@ -25,12 +26,14 @@ class RolController extends Controller
     }
 
     public function update(Request $request, Rol $rol){
+        $this->authorizeAdmin($request);
         $rol->update($request->all());
         return response()->json($rol);
     }
 
-    public function destroy(Rol $rol)
+    public function destroy(Request $request, Rol $rol)
     {
+        $this->authorizeAdmin($request);
         $rol->delete();
         return $rol;
     }

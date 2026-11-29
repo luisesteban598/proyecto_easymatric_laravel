@@ -19,6 +19,7 @@ class CampuseController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeAdminOrRector($request);
         $request->validate([
             'name'           => 'required|string|max:255',
             'address'        => 'required|string|max:255',
@@ -78,13 +79,15 @@ class CampuseController extends Controller
 
     public function update(Request $request, Campuse $campuse)
     {
+        $this->authorizeAdminOrRector($request);
         $campuse->update($request->all());
 
         return response()->json($campuse);
     }
 
-    public function destroy(Campuse $campuse)
+    public function destroy(Request $request, Campuse $campuse)
     {
+        $this->authorizeAdminOrRector($request);
         $campuse->delete();
         return response()->json($campuse);
     }

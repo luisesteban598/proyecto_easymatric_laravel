@@ -17,6 +17,7 @@ class GradeLevelController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeAdminOrRector($request);
         $gradeLevels = Grade_level::create($request->all());
         return response()->json($gradeLevels);
     }
@@ -30,12 +31,14 @@ class GradeLevelController extends Controller
 
     public function update(Request $request, Grade_level $gradeLevel)
     {
+        $this->authorizeAdminOrRector($request);
         $gradeLevel->update($request->all());
         return response()->json($gradeLevel);
     }
 
-    public function destroy(Grade_level $gradeLevel)
+    public function destroy(Request $request, Grade_level $gradeLevel)
     {
+        $this->authorizeAdminOrRector($request);
         $gradeLevel->delete();
         return response()->json($gradeLevel);
     }

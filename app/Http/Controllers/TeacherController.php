@@ -10,7 +10,56 @@ use Illuminate\Support\Str;
 
 class TeacherController extends Controller
 {
-    //
+    public function index(Request $request)
+    {
+        $this->authorizeTeacherRead($request);
+        $query = Teacher::with('userSystem:id,first_name,middle_name,last_name,second_last_name');
+
+        if ($this->isRector($request->user())) {
+            abort_unless($request->user()->institution_id, 403);
+            $query->where('institution_id', $request->user()->institution_id);
+        }
+
+        return response()->json($query->get());
+    }
+
+    public function store(Request $request)
+    {
+        $this->authorizeTeacherManagement($request);
+        $this->forceRectorInstitution($request);
+        $teacher = Teacher::create($request->all());
+        return response()->json($teacher);
+    }
+
+    public function show(Request $request, $id)
+    {
+        $this->authorizeTeacherRead($request);
+        $teacher = Teacher::with(['userSystem', 'institution'])->findOrFail($id);
+
+        if ($this->isRector($request->user())) {
+            abort_unless((int) $teacher->institution_id === (int) $request->user()->institution_id, 404);
+        } elseif ($this->isTeacher($request->user())) {
+            abort_unless((int) $teacher->user_system_id === (int) $request->user()->getAuthIdentifier(), 404);
+        }
+
+        return response()->json($teacher);
+    }
+
+    public function update(Request $request, Teacher $teacher)
+    {
+        $this->authorizeTeacherRecordManagement($request, $teacher);
+        $this->forceRectorInstitution($request);
+        $teacher->update($request->all());
+        return response()->json($teacher);
+    }
+
+    public function destroy(Request $request, Teacher $teacher)
+    {
+        $this->authorizeTeacherRecordManagement($request, $teacher);
+        $teacher->delete();
+        return response()->json($teacher);
+    }
+
     public function profile(Request $request)
     {
         $user = $request->user();
@@ -36,47 +85,55 @@ class TeacherController extends Controller
         ]);
     }
 
-    public function index(){
-
-        $teachers = Teacher::with(
-            'userSystem:id,first_name,middle_name,last_name,second_last_name',
-        )->get();
-
-        return response()->json($teachers);
-
-
-    }
-
-
-    public function salida(Request $request){
-        $teachers=Teacher::create($request->all());
-        //return redirect()->route('teachers.index')->with('success', 'Profesor registrado exitosamente');
-        return response()->json($teachers);
-
-    }
-
-    public function show ($id){
-
-        $teacher=Teacher::find($id);
-        return response()->json($teacher);
-
-
-    }
-
-
-
-    public function update(Request $request, Teacher $teacher)
+    private function authorizeTeacherRead(Request $request): void
     {
-        //metodo mas sencillo sin nesecidad de poner todo lo que pertenece a esa tabla
-        $teacher->update($request->all());
-
-        return response()->json($teacher);
+        $user = $request->user();
+        abort_unless(
+            $this->isAdmin($user) || $this->isRector($user) || $this->isTeacher($user),
+            403,
+        );
     }
 
-    //Destroy se encuentra el registro para luego eliminarlo..
-    public function destroy(Teacher $teacher)
+    private function authorizeTeacherManagement(Request $request): void
     {
-        $teacher->delete();
-        return response()->json($teacher);
+        $user = $request->user();
+        abort_unless($this->isAdmin($user) || $this->isRector($user), 403);
+    }
+
+    private function authorizeTeacherRecordManagement(Request $request, Teacher $teacher): void
+    {
+        $this->authorizeTeacherManagement($request);
+        if ($this->isRector($request->user())) {
+            abort_unless(
+                (int) $teacher->institution_id === (int) $request->user()->institution_id,
+                404,
+            );
+        }
+    }
+
+    private function forceRectorInstitution(Request $request): void
+    {
+        if ($this->isRector($request->user())) {
+            abort_unless($request->user()->institution_id, 403);
+            $request->merge(['institution_id' => $request->user()->institution_id]);
+        }
+    }
+
+    private function isAdmin(mixed $user): bool
+    {
+        return $user instanceof UserSystem
+            && in_array(Str::slug($user->rol?->slug ?? $user->rol?->name_role ?? ''), ['admin', 'administrador', 'administrator'], true);
+    }
+
+    private function isRector(mixed $user): bool
+    {
+        return $user instanceof UserSystem
+            && in_array(Str::slug($user->rol?->slug ?? $user->rol?->name_role ?? ''), ['rector', 'directivo'], true);
+    }
+
+    private function isTeacher(mixed $user): bool
+    {
+        return $user instanceof UserSystem
+            && in_array(Str::slug($user->rol?->slug ?? $user->rol?->name_role ?? ''), ['teacher', 'docente', 'profesor', 'profesora'], true);
     }
 }

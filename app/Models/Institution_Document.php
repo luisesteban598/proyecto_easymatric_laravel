@@ -13,6 +13,8 @@ class Institution_Document extends Model
         'doc_type',
         'title',
         'institution_id',
-        'campus_id',
+        'campuse_id',
+        'file_url',
+        'file_public_id',
     ];
 }

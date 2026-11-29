@@ -11,16 +11,16 @@ use Illuminate\Http\Request;
 
 class UserSystemController extends Controller
 {
-    //
-    public function index()
+    public function index(Request $request)
     {
+        $this->authorizeApiAccountManagement($request);
         $user_systems = UserSystem::all();
         return response()->json($user_systems);
     }
 
     public function store(Request $request)
     {
-        $teacherRole = $this->isTeacherRole(Rol::find($request->input('rol_id')));
+        $isAdmin = $this->isAdmin($request->user('sanctum'));
         $data = $request->validate([
             'first_name' => 'required|string|max:255',
             'middle_name' => 'nullable|string|max:255',
@@ -34,13 +34,34 @@ class UserSystemController extends Controller
             'photo_public_id' => 'nullable|string|max:255',
             'document_type' => 'nullable|string|max:255',
             'username' => 'required|string|unique:user_systems,username|max:255',
-            'status' => 'required|boolean',
-            'institution_id' => $teacherRole
-                ? 'required|integer|exists:institutions,id'
-                : 'nullable|integer|exists:institutions,id',
-            'rol_id' => 'nullable|integer|exists:rols,id',
-            'specialty' => $teacherRole ? 'required|string|max:255' : 'nullable|string|max:255',
+            'status' => 'sometimes|boolean',
+            'institution_id' => 'nullable|integer|exists:institutions,id',
+            'rol_id' => $isAdmin
+                ? 'required|integer|exists:rols,id'
+                : 'nullable|integer|exists:rols,id',
+            'specialty' => 'nullable|string|max:255',
         ]);
+
+        $role = isset($data['rol_id']) ? Rol::findOrFail($data['rol_id']) : null;
+        if (!$isAdmin) {
+            $studentRole = Rol::query()->get()->first(fn (Rol $candidate) => $this->isStudentRole($candidate));
+            abort_if(!$studentRole, 500, 'No hay un rol de estudiante configurado.');
+            abort_unless(!$role || $this->isStudentRole($role), 403, 'El registro público solo permite crear cuentas de estudiante.');
+            $role = $studentRole;
+            $data['rol_id'] = $studentRole->id;
+            $data['status'] = true;
+        } else {
+            $data['status'] = $data['status'] ?? true;
+        }
+
+        $teacherRole = $this->isTeacherRole($role);
+        if ($teacherRole) {
+            $teacherData = $request->validate([
+                'institution_id' => 'required|integer|exists:institutions,id',
+                'specialty' => 'required|string|max:255',
+            ]);
+            $data = array_merge($data, $teacherData);
+        }
 
         unset($data['password_confirmation']);
         $specialty = $data['specialty'] ?? null;
@@ -70,7 +91,7 @@ class UserSystemController extends Controller
 
         return response()->json([
             'message' => 'Usuario creado correctamente',
-            'data' => $userSystem->load('student'),
+            'data' => $userSystem,
         ], 201);
     }
 
@@ -98,20 +119,45 @@ class UserSystemController extends Controller
             || in_array(Str::slug($role->name_role), $teacherRoleNames, true);
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
-        $user_systems = UserSystem::find($id);
+        $this->authorizeApiAccountManagement($request);
+        $user_systems = UserSystem::findOrFail($id);
         return response()->json($user_systems);
     }
 
     public function update(Request $request, UserSystem $user_system)
     {
+        $this->authorizeApiAccountManagement($request);
+        if ($request->filled('password')) {
+            $request->merge(['password' => Hash::make($request->input('password'))]);
+        }
         $user_system->update($request->all());
         return response()->json($user_system);
     }
-    public function destroy(UserSystem $user_system)
+
+    public function destroy(Request $request, UserSystem $user_system)
     {
+        $this->authorizeApiAccountManagement($request);
         $user_system->delete();
         return response()->json($user_system);
+    }
+
+    private function authorizeApiAccountManagement(Request $request): void
+    {
+        $routeName = (string) $request->route()?->getName();
+        if (str_starts_with($routeName, 'api.v1.user_system')) {
+            abort_unless($this->isAdmin($request->user()), 403);
+        }
+    }
+
+    private function isAdmin(mixed $user): bool
+    {
+        if (!$user instanceof UserSystem) {
+            return false;
+        }
+
+        $role = Str::slug($user->rol?->slug ?? $user->rol?->name_role ?? '');
+        return in_array($role, ['admin', 'administrador', 'administrator'], true);
     }
 }
