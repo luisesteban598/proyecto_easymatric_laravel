@@ -59,6 +59,12 @@ return [
 
     'asset_url' => env('ASSET_URL'),
 
+    'registration_codes' => [
+        'administrador' => env('ADMIN_CODE'),
+        'rector' => env('RECTOR_CODE'),
+        'docente' => env('DOCENTE_CODE'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

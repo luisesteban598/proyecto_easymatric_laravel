@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\EnrollmentDocumentController;
+use App\Models\Rol;
 use App\Models\Requirement_Type;
+use App\Models\UserSystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
 use Mockery;
 use Tests\TestCase;
 
@@ -21,6 +24,25 @@ class EnrollmentDocumentStoreTest extends TestCase
             'is_required' => true,
             'applies_to_cycle' => '2026',
         ]);
+        $adminRole = Rol::create([
+            'name_role' => 'Administrador',
+            'slug' => 'admin',
+            'description' => 'Rol de administrador',
+        ]);
+        $admin = UserSystem::create([
+            'first_name' => 'Admin',
+            'last_name' => 'Prueba',
+            'document' => 'DOC-ADMIN',
+            'phone' => '3000000000',
+            'email' => 'admin@example.test',
+            'password' => Hash::make('password123'),
+            'photo_url' => '',
+            'photo_public_id' => '',
+            'document_type' => 'CC',
+            'username' => 'admin-test',
+            'status' => true,
+            'rol_id' => $adminRole->id,
+        ]);
 
         $controller = Mockery::mock(EnrollmentDocumentController::class)
             ->makePartial()
@@ -33,7 +55,7 @@ class EnrollmentDocumentStoreTest extends TestCase
             ]);
         $this->app->instance(EnrollmentDocumentController::class, $controller);
 
-        $this->post('/v1/enrollment-documents/store', [
+            $this->actingAs($admin, 'sanctum')->post('/v1/enrollment-documents/store', [
             'status' => 'pending',
             'requirement_type_id' => $requirementType->id,
             'imagen' => UploadedFile::fake()->createWithContent(

@@ -61,6 +61,44 @@ class StudentGuardianAuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_students_only_list_guardians_linked_to_their_own_profile(): void
+    {
+        $institution = Institution::create($this->institutionData('guardian-list'));
+        $student = $this->createStudent('guardian-list-own', $institution);
+        $otherStudent = $this->createStudent('guardian-list-other', $institution);
+        $guardian = Guardian::create($this->guardianData('guardian-list-own'));
+        $otherGuardian = Guardian::create($this->guardianData('guardian-list-other'));
+        Student_Guardian::create([
+            'relationship' => 'Madre',
+            'is_primary' => '1',
+            'student_id' => $student['profile']->id,
+            'guardian_id' => $guardian->id,
+        ]);
+        Student_Guardian::create([
+            'relationship' => 'Padre',
+            'is_primary' => '1',
+            'student_id' => $otherStudent['profile']->id,
+            'guardian_id' => $otherGuardian->id,
+        ]);
+
+        $this->withToken($student['user']->createToken('test')->plainTextToken)
+            ->getJson('/v1/guardians/list')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $guardian->id)
+            ->assertJsonMissing(['id' => $otherGuardian->id]);
+    }
+
+    public function test_student_without_a_profile_or_guardians_gets_an_empty_guardian_list(): void
+    {
+        $student = $this->createUser('estudiante', 'guardian-list-no-profile');
+
+        $this->withToken($student->createToken('test')->plainTextToken)
+            ->getJson('/v1/guardians/list')
+            ->assertOk()
+            ->assertExactJson([]);
+    }
+
     public function test_admin_and_rector_can_manage_links_within_their_scope(): void
     {
         $ownInstitution = Institution::create($this->institutionData('own'));

@@ -18,7 +18,9 @@ class EnrollmentDocumentController extends Controller
         $user = $request->user();
 
         if ($this->isRector($user)) {
-            abort_unless($user->institution_id, 403);
+            if (!$user->institution_id) {
+                return response()->json([]);
+            }
             $query->whereHas('enrollment', fn ($query) =>
                 $query->where('institution_id', $user->institution_id)
             );
@@ -64,7 +66,7 @@ class EnrollmentDocumentController extends Controller
         ], 201);
     }
 
-    private function uploadToCloudinary($file)
+    protected function uploadToCloudinary($file)
     {
         $cloudinary = new Cloudinary([
             'cloud' => [

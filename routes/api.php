@@ -173,7 +173,8 @@ Route::delete('teachers/{teacher}', [TeacherController::class, 'destroy'])->midd
 
 // UserSystem
 Route::get('user-systems/list', [UserSystemController::class, 'index'])->middleware('auth:sanctum')->name('api.v1.user_systems.index');
-Route::post('user-systems/store', [UserSystemController::class, 'store'])->name('api.v1.user_systems.store');
+Route::post('user-systems/store', [UserSystemController::class, 'store'])->middleware('throttle:30,1')->name('api.v1.user_systems.store');
+Route::post('user-systems/verify-code', [UserSystemController::class, 'verifyCode'])->middleware('throttle:5,1')->name('api.v1.user_systems.verify_code');
 Route::get('user-systems/{id}', [UserSystemController::class, 'show'])->middleware('auth:sanctum')->name('api.v1.user_systems.show');
 Route::put('user-systems/{user_system}', [UserSystemController::class, 'update'])->middleware('auth:sanctum')->name('api.v1.user_system.update');
 Route::delete('user-systems/{user_system}', [UserSystemController::class, 'destroy'])->middleware('auth:sanctum')->name('api.v1.user_system.destroy');

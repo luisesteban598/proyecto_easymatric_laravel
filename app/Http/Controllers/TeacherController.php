@@ -12,6 +12,29 @@ class TeacherController extends Controller
 {
     public function index(Request $request)
     {
+        if ($this->isStudent($request->user())) {
+            $teachers = Teacher::query()
+                ->with([
+                    'userSystem:id,first_name,middle_name,last_name,second_last_name',
+                    'institution:id,name_institution',
+                ])
+                ->get(['id', 'specialty', 'user_system_id', 'institution_id'])
+                ->map(fn (Teacher $teacher) => [
+                    'id' => $teacher->id,
+                    'specialty' => $teacher->specialty,
+                    'institution_id' => $teacher->institution_id,
+                    'user_system' => $teacher->userSystem?->only([
+                        'first_name',
+                        'middle_name',
+                        'last_name',
+                        'second_last_name',
+                    ]),
+                    'institution' => $teacher->institution?->only(['id', 'name_institution']),
+                ]);
+
+            return response()->json($teachers);
+        }
+
         $this->authorizeTeacherRead($request);
         $query = Teacher::with('userSystem:id,first_name,middle_name,last_name,second_last_name');
 
@@ -135,5 +158,11 @@ class TeacherController extends Controller
     {
         return $user instanceof UserSystem
             && in_array(Str::slug($user->rol?->slug ?? $user->rol?->name_role ?? ''), ['teacher', 'docente', 'profesor', 'profesora'], true);
+    }
+
+    private function isStudent(mixed $user): bool
+    {
+        return $user instanceof UserSystem
+            && in_array(Str::slug($user->rol?->slug ?? $user->rol?->name_role ?? ''), ['student', 'students', 'estudiante', 'estudiantes', 'alumno', 'alumnos'], true);
     }
 }
